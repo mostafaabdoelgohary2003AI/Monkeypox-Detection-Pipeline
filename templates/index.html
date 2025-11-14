@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monkeypox Detection</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+        }
+        .upload-section {
+            margin: 20px 0;
+            text-align: center;
+        }
+        .result-section {
+            margin-top: 30px;
+            padding: 20px;
+            border-radius: 5px;
+            display: none;
+        }
+        .normal {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .detected {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        #preview-image {
+            max-width: 100%;
+            max-height: 300px;
+            margin: 20px auto;
+            display: block;
+        }
+        .btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #2980b9;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #3498db;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Monkeypox Detection System</h1>
+        
+        {% if model_status == "unavailable" %}
+        <div class="result-section detected" style="display: block;">
+            <p><strong>Warning:</strong> The model could not be loaded. The system is currently unavailable. Please contact the administrator.</p>
+        </div>
+        {% endif %}
+        
+        <div class="upload-section">
+            <p>Upload an image to check for Monkeypox</p>
+            <input type="file" id="image-upload" accept=".jpg, .jpeg, .png" style="display: none;">
+            <button class="btn" id="upload-btn" {% if model_status == "unavailable" %}disabled style="background-color: #cccccc;"{% endif %}>Choose Image</button>
+        </div>
+        
+        <div id="preview-container" style="display: none;">
+            <img id="preview-image" src="" alt="Preview">
+            <div style="text-align: center;">
+                <button class="btn" id="predict-btn">Analyze Image</button>
+            </div>
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Analyzing image...</p>
+        </div>
+        
+        <div class="result-section" id="result-section">
+            <h2 id="result-title">Result</h2>
+            <p id="result-text"></p>
+            <p id="confidence-text"></p>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('upload-btn').addEventListener('click', function() {
+            document.getElementById('image-upload').click();
+        });
+
+        document.getElementById('image-upload').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('preview-image').src = e.target.result;
+                    document.getElementById('preview-container').style.display = 'block';
+                    document.getElementById('result-section').style.display = 'none';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        document.getElementById('predict-btn').addEventListener('click', function() {
+            const fileInput = document.getElementById('image-upload');
+            if (fileInput.files.length === 0) {
+                alert('Please select an image first');
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            
+            // Show loading spinner
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result-section').style.display = 'none';
+            
+            fetch('/predict', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Hide loading spinner
+                document.getElementById('loading').style.display = 'none';
+                
+                // Display result
+                const resultSection = document.getElementById('result-section');
+                resultSection.style.display = 'block';
+                
+                if (data.error) {
+                    document.getElementById('result-title').textContent = 'Error';
+                    document.getElementById('result-text').textContent = data.error;
+                    document.getElementById('confidence-text').textContent = '';
+                    resultSection.className = 'result-section detected';
+                    
+                    // If model is unavailable, disable the predict button
+                    if (data.status === 'error' && data.error.includes('Model could not be loaded')) {
+                        document.getElementById('predict-btn').disabled = true;
+                        document.getElementById('predict-btn').style.backgroundColor = '#cccccc';
+                    }
+                    return;
+                } else {
+                    document.getElementById('result-title').textContent = 'Result';
+                    document.getElementById('result-text').textContent = data.result;
+                    document.getElementById('confidence-text').textContent = 'Confidence: ' + data.confidence;
+                    
+                    if (data.result === 'Monkeypox Detected') {
+                        resultSection.className = 'result-section detected';
+                    } else {
+                        resultSection.className = 'result-section normal';
+                    }
+                }
+            })
+            .catch(error => {
+                document.getElementById('loading').style.display = 'none';
+                const resultSection = document.getElementById('result-section');
+                resultSection.style.display = 'block';
+                resultSection.className = 'result-section detected';
+                document.getElementById('result-title').textContent = 'Error';
+                document.getElementById('result-text').textContent = 'An error occurred during processing. Please try again.';
+                document.getElementById('confidence-text').textContent = '';
+                console.error('Error:', error);
+            });
+        });
+    </script>
+</body>
+</html>
