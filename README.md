@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" width="128" alt="Monkeypox-Detection-Pipeline logo"></p>
+
 # Monkeypox Detection Web Application
 
 This web application allows users to upload images and get predictions on whether the image shows signs of Monkeypox or not, using a pre-trained deep learning model.
